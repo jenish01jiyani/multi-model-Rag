@@ -1,0 +1,25 @@
+# Ignore environment variables
+.env
+.env.*
+!.env.example
+
+# Python virtual environment
+.venv/
+
+# Runtime/local database and vector artifacts
+db.sqlite3
+chroma_db/
+
+# Local/output scratch artifacts
+query_out.txt
+debug.txt
+
+# Byte-compiled / cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# OS-specific files
+.DS_Store
+Thumbs.db

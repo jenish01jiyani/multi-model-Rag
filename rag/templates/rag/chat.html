@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <title>GUJARATI CAG - AI PDF Chatbot</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Noto Sans Gujarati', 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: white;
+            margin-bottom: 20px;
+            font-size: 2rem;
+        }
+        .status-bar {
+            background: #333;
+            color: #0f0;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        .chat-box {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            height: 400px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            max-width: 85%;
+            word-wrap: break-word;
+            line-height: 1.6;
+        }
+        .user {
+            background: #007bff;
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 2px;
+        }
+        .assistant {
+            background: #e9ecef;
+            color: #333;
+            border-bottom-left-radius: 2px;
+            white-space: pre-wrap;
+            font-variant-ligatures: normal;
+        }
+        .suggestions {
+            margin-top: 10px;
+        }
+        .suggestions-title {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+        .suggestion-btn {
+            display: inline-block;
+            background: #e3f2fd;
+            color: #1976d2;
+            padding: 8px 16px;
+            margin: 4px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 13px;
+            border: 1px solid #1976d2;
+            transition: all 0.2s;
+        }
+        .suggestion-btn:hover {
+            background: #1976d2;
+            color: white;
+        }
+        .sources {
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+        .not-relevant {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+            padding: 10px;
+            margin-top: 10px;
+            border-radius: 4px;
+        }
+        .input-area {
+            display: flex;
+            gap: 10px;
+        }
+        input {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            font-family: inherit;
+        }
+        input:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+        button {
+            padding: 15px 30px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #218838;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 GUJARATI CAG - AI PDF Chatbot</h1>
+        
+        <div class="status-bar" id="status">
+            Initializing CAG...
+        </div>
+        
+        <div class="chat-box" id="chatBox">
+        </div>
+        
+        <div class="input-area">
+            <input type="text" id="question" placeholder="પ્રશ્ન લખો..." onkeypress="if(event.key==='Enter')askQuestion()">
+            <button onclick="askQuestion()" id="sendBtn">Send</button>
+        </div>
+    </div>
+
+    <script>
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        async function checkStatus() {
+            try {
+                const res = await fetch('/api/rag/status/');
+                const data = await res.json();
+                document.getElementById('status').textContent = 
+                    `Status: ${data.status} | PDFs: ${data.pdfs_loaded} | Chars: ${data.context_size_chars}`;
+            } catch (e) {
+                document.getElementById('status').textContent = 'Error connecting to server';
+            }
+        }
+
+        function addMessage(role, content, showSuggestions = false, suggestions = []) {
+            const chatBox = document.getElementById('chatBox');
+            const msg = document.createElement('div');
+            msg.className = `message ${role}`;
+            
+            if (role === 'assistant' && !showSuggestions) {
+                msg.innerText = content;
+            } else {
+                msg.innerText = content;
+            }
+            
+            chatBox.appendChild(msg);
+            
+            if (showSuggestions && suggestions.length > 0) {
+                const suggestionsDiv = document.createElement('div');
+                suggestionsDiv.className = 'suggestions';
+                suggestionsDiv.innerHTML = `
+                    <div class="suggestions-title">📋 સૂચનો (ક્લિક કરીને પ્રશ્ન પૂછો):</div>
+                `;
+                suggestions.forEach(s => {
+                    const btn = document.createElement('button');
+                    btn.className = 'suggestion-btn';
+                    btn.textContent = s;
+                    btn.onclick = () => {
+                        document.getElementById('question').value = s;
+                        askQuestion();
+                    };
+                    suggestionsDiv.appendChild(btn);
+                });
+                chatBox.appendChild(suggestionsDiv);
+            }
+            
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        async function askQuestion() {
+            const input = document.getElementById('question');
+            const btn = document.getElementById('sendBtn');
+            const q = input.value.trim();
+            
+            if (!q) return;
+            
+            addMessage('user', q);
+            input.value = '';
+            btn.disabled = true;
+            
+            const loading = document.createElement('div');
+            loading.className = 'message assistant loading';
+            loading.textContent = 'Thinking...';
+            document.getElementById('chatBox').appendChild(loading);
+
+            try {
+                const res = await fetch('/api/rag/ask/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({question: q})
+                });
+                
+                document.getElementById('chatBox').removeChild(loading);
+                
+                if (!res.ok) {
+                    throw new Error('Request failed');
+                }
+                
+                const data = await res.json();
+                
+                if (data.is_relevant) {
+                    addMessage('assistant', data.answer);
+                } else {
+                    const notRelevantDiv = document.createElement('div');
+                    notRelevantDiv.className = 'message assistant';
+                    notRelevantDiv.innerHTML = '<div style="margin-bottom: 10px;">' + 
+                        'માફ કરો, આ પ્રશ્નનો જવાબ દસ્તાવેજોમાં મળ્યો નથી. કૃપા કરીને નીચેના સૂચનોમાંથી પ્રશ્ન પૂછો.' +
+                        '</div>';
+                    
+                    if (data.suggestions && data.suggestions.length > 0) {
+                        const suggestionsDiv = document.createElement('div');
+                        suggestionsDiv.className = 'suggestions';
+                        suggestionsDiv.innerHTML = '<div class="suggestions-title">📋 સૂચનો:</div>';
+                        data.suggestions.forEach(s => {
+                            const btn = document.createElement('button');
+                            btn.className = 'suggestion-btn';
+                            btn.textContent = s;
+                            btn.onclick = () => {
+                                document.getElementById('question').value = s;
+                                askQuestion();
+                            };
+                            suggestionsDiv.appendChild(btn);
+                        });
+                        notRelevantDiv.appendChild(suggestionsDiv);
+                    }
+                    
+                    document.getElementById('chatBox').appendChild(notRelevantDiv);
+                }
+                
+                const timeDiv = document.createElement('div');
+                timeDiv.className = 'sources';
+                timeDiv.style.marginTop = '5px';
+                timeDiv.style.fontSize = '11px';
+                timeDiv.style.color = '#999';
+                timeDiv.textContent = 'Response time: ' + data.response_time_seconds + 's';
+                document.getElementById('chatBox').appendChild(timeDiv);
+                
+            } catch (e) {
+                document.getElementById('chatBox').removeChild(loading);
+                addMessage('assistant', 'Error: ' + e.message);
+            }
+            
+            btn.disabled = false;
+        }
+
+        // Load suggestions on page load
+        checkStatus();
+        
+        // Show initial welcome message with a button to load suggestions manually!
+        function loadSuggestions() {
+            const btn = document.getElementById('loadSuggestionsBtn');
+            btn.textContent = 'સૂચનો લોડ થઈ રહ્યા છે... (Loading...)';
+            btn.disabled = true;
+
+            fetch('/api/rag/suggestions/')
+                .then(res => res.json())
+                .then(data => {
+                    const chatBox = document.getElementById('chatBox');
+                    btn.parentElement.removeChild(btn); // Remove button once loaded
+                    
+                    if (data.suggestions && data.suggestions.length > 0) {
+                        const suggestionsDiv = document.createElement('div');
+                        suggestionsDiv.className = 'suggestions';
+                        
+                        const title = document.createElement('div');
+                        title.className = 'suggestions-title';
+                        title.textContent = 'સૂચનો:';
+                        suggestionsDiv.appendChild(title);
+                        
+                        data.suggestions.forEach(s => {
+                            const newBtn = document.createElement('button');
+                            newBtn.className = 'suggestion-btn';
+                            newBtn.textContent = s;
+                            newBtn.onclick = () => {
+                                document.getElementById('question').value = s;
+                                askQuestion();
+                            };
+                            suggestionsDiv.appendChild(newBtn);
+                        });
+                        
+                        chatBox.appendChild(suggestionsDiv);
+                        chatBox.scrollTop = chatBox.scrollHeight;
+                    }
+                })
+                .catch(e => {
+                    btn.textContent = 'સૂચનો મેળવવામાં ભૂલ થઈ.';
+                });
+        }
+
+        const chatBox = document.getElementById('chatBox');
+        const introDiv = document.createElement('div');
+        introDiv.className = 'message assistant';
+        
+        const welcomeDiv = document.createElement('div');
+        welcomeDiv.style.marginBottom = '10px';
+        welcomeDiv.textContent = 'નમસ્તે! હું તમારા PDF દસ્તાવેજોનો AI સહાયક છું. તમે મને નીચે પ્રશ્ન પૂછી શકો છો.';
+        introDiv.appendChild(welcomeDiv);
+        
+        const suggestBtn = document.createElement('button');
+        suggestBtn.id = 'loadSuggestionsBtn';
+        suggestBtn.className = 'suggestion-btn';
+        suggestBtn.style.background = '#ffeb3b';
+        suggestBtn.style.color = '#333';
+        suggestBtn.textContent = '💡 પ્રશ્નો માટે સૂચનો મેળવો (Click for Suggested Questions)';
+        suggestBtn.onclick = loadSuggestions;
+        introDiv.appendChild(suggestBtn);
+        
+        chatBox.appendChild(introDiv);
+    </script>
+</body>
+</html>
